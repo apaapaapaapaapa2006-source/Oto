@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05030a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="動くほど時間がずれて、残像が虹色のさざ波になるカメラエフェクト - NAGORI">
+<title>NAGORI ─ 残像のさざ波</title>
+<style>
+  :root{ --void:#05030a; --haze:#160c26; --ghost:#eef2ff; --warn:#ff5470; --accent:#8affe0; }
+  *{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ width:100%; height:100%; background:var(--void); overflow:hidden;
+    font-family:'Hiragino Kaku Gothic ProN','Yu Gothic',system-ui,-apple-system,'Segoe UI',sans-serif; }
+  #stage{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  video{ position:absolute; width:2px; height:2px; opacity:0; pointer-events:none; }
+
+  #overlay{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%, var(--haze) 0%, var(--void) 78%);
+    transition:opacity .8s ease, visibility .8s ease; text-align:center; padding:1.5rem; overflow:hidden; }
+  #overlay.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+  .orb{ position:absolute; border-radius:50%; filter:blur(42px); opacity:.4; pointer-events:none; animation:drift 14s ease-in-out infinite alternate; }
+  .orb.o1{ width:38vmin; height:38vmin; left:8%; top:12%; background:radial-gradient(circle,#ff5470,transparent 70%); }
+  .orb.o2{ width:46vmin; height:46vmin; right:4%; top:30%; background:radial-gradient(circle,#6c8cff,transparent 70%); animation-delay:-5s; }
+  .orb.o3{ width:34vmin; height:34vmin; left:30%; bottom:6%; background:radial-gradient(circle,#8affe0,transparent 70%); animation-delay:-9s; }
+  @keyframes drift{ from{ transform:translate(0,0) scale(1);} to{ transform:translate(6vmin,-4vmin) scale(1.15);} }
+  #eyebrow{ color:rgba(238,242,255,0.4); font-size:0.66rem; letter-spacing:0.5em; margin-bottom:1rem; position:relative; }
+  #title{ font-size:2.6rem; font-weight:800; letter-spacing:0.18em; line-height:1.2; position:relative;
+    background:linear-gradient(90deg,#ff5470,#ffb84d,#8affe0,#6c8cff,#c86bff,#ff5470); background-size:300% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent; animation:flow 8s linear infinite; margin-bottom:0.4rem; }
+  @keyframes flow{ to{ background-position:300% 0; } }
+  #sub{ color:rgba(238,242,255,0.55); font-size:0.82rem; letter-spacing:0.08em; margin-bottom:2rem; position:relative; }
+  #startBtn{ position:relative; padding:0.95rem 3rem; font-size:1rem; letter-spacing:0.18em; font-family:inherit; font-weight:700;
+    color:var(--void); background:linear-gradient(90deg,#8affe0,#c86bff); border:none; border-radius:100px; cursor:pointer;
+    box-shadow:0 0 28px rgba(140,120,255,0.5); transition:transform .18s ease; animation:breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe{ 0%,100%{ box-shadow:0 0 22px rgba(140,120,255,0.45);} 50%{ box-shadow:0 0 44px rgba(138,255,224,0.65);} }
+  #startBtn:active{ transform:scale(0.96); }
+  #startBtn:disabled{ opacity:.6; cursor:default; }
+  #hint{ position:relative; margin-top:2.2rem; max-width:22rem; color:rgba(238,242,255,0.5); font-size:0.76rem; line-height:1.9; text-align:left; }
+  #hint b{ color:var(--accent); font-weight:700; }
+  #errorMsg{ display:none; position:relative; margin-top:1.4rem; max-width:80%; color:var(--warn); font-size:0.78rem; line-height:1.6; white-space:pre-line; }
+
+  #brand{ position:fixed; z-index:12; top:0; left:0; padding:1.15rem 0 0 1.15rem; pointer-events:none; opacity:0; transition:opacity .6s ease; }
+  #brand.show{ opacity:1; }
+  #brand .b1{ font-size:0.66rem; font-weight:800; letter-spacing:0.34em; color:rgba(238,242,255,0.85); }
+  #brand .b2{ font-size:0.56rem; letter-spacing:0.24em; color:rgba(238,242,255,0.4); margin-top:.2rem; }
+  #topbar{ position:fixed; z-index:12; top:0; right:0; padding:1rem 1rem 0; display:flex; gap:.55rem; opacity:0; transition:opacity .6s ease; }
+  #topbar.show{ opacity:1; }
+  .btn{ font-family:inherit; font-size:0.68rem; letter-spacing:0.1em; font-weight:700; color:var(--ghost);
+    background:rgba(10,6,20,0.5); border:1px solid rgba(180,180,255,0.18); border-radius:100px; padding:0.5rem 0.9rem; cursor:pointer;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); transition:transform .15s ease, background .15s ease; }
+  .btn:active{ transform:scale(0.94); }
+  .btn.active{ background:rgba(138,255,224,0.16); border-color:rgba(138,255,224,0.5); color:#8affe0; }
+
+  #hud{ position:fixed; z-index:12; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; gap:.6rem;
+    padding:0 1rem 1.1rem; opacity:0; transition:opacity .6s ease; pointer-events:none; }
+  #hud.show{ opacity:1; }
+  #hud .btn{ pointer-events:auto; }
+  #modes{ display:flex; gap:.5rem; }
+  .panel{ background:rgba(10,6,20,0.42); backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
+    border:1px solid rgba(180,180,255,0.14); border-radius:16px; padding:0.55rem 0.9rem; width:min(20rem,86vw); }
+  .panel .lab{ display:flex; justify-content:space-between; font-size:0.58rem; letter-spacing:0.22em; color:rgba(238,242,255,0.5); margin-bottom:0.35rem; }
+  .meter{ height:3px; border-radius:2px; background:rgba(238,242,255,0.1); overflow:hidden; }
+  .meter b{ display:block; height:100%; width:0%; background:linear-gradient(90deg,#8affe0,#c86bff); border-radius:2px; }
+  #flash{ position:fixed; inset:0; z-index:15; background:#fff; opacity:0; pointer-events:none; transition:opacity .5s ease; }
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <video id="video" playsinline muted></video>
+  <div id="flash"></div>
+
+  <div id="brand"><div class="b1">NAGORI</div><div class="b2">残像のさざ波 / 時間をずらす</div></div>
+  <div id="topbar">
+    <button class="btn" id="flipBtn">⟲ カメラ</button>
+    <button class="btn" id="snapBtn">◉ 保存</button>
+  </div>
+
+  <div id="hud">
+    <div class="panel">
+      <div class="lab"><span>MOTION ・ 動きの量</span><span id="modeName">縦のさざ波</span></div>
+      <div class="meter"><b id="energyBar"></b></div>
+    </div>
+    <div id="modes">
+      <button class="btn active" data-mode="0">さざ波</button>
+      <button class="btn" data-mode="1">波紋</button>
+      <button class="btn" data-mode="2">渦巻く斜光</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+    <div id="eyebrow">CAMERA EFFECT</div>
+    <div id="title">NAGORI</div>
+    <div id="sub">残像のさざ波 — 動くほど、時間がずれる</div>
+    <button id="startBtn">はじめる</button>
+    <div id="hint">
+      カメラに映る自分が、<b>時間のずれた帯</b>に分かれて虹色に揺らぎます。<br>
+      ・<b>大きく動く</b>ほど過去との差が深くなり、残像が長く尾を引く<br>
+      ・<b>止まる</b>と像はゆっくり現在に戻る<br>
+      ・<b>画面をなぞる</b>と波紋の中心がついてくる（波紋モード）<br>
+      ・下のボタンでモード切替、「保存」で一枚を残せる
+    </div>
+    <div id="errorMsg"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const canvas = $('stage'), ctx = canvas.getContext('2d');
+  const video = $('video');
+  const overlay = $('overlay'), startBtn = $('startBtn'), errorMsg = $('errorMsg');
+  const hud = $('hud'), topbar = $('topbar'), brand = $('brand');
+  const energyBar = $('energyBar'), modeName = $('modeName'), flash = $('flash');
+  const flipBtn = $('flipBtn'), snapBtn = $('snapBtn');
+  const modeBtns = Array.from(document.querySelectorAll('#modes .btn'));
+  const MODE_NAMES = ['縦のさざ波', '波紋', '渦巻く斜光'];
+
+  // ---- state ----
+  let W = 0, H = 0, DPR = 1;
+  let stream = null, facing = 'user';
+  let running = false;
+  let mode = 0;
+  const N = 40;                    // history length (frames)
+  let CW = 192, CH = 108;          // history frame size
+  const ring = [];                 // canvases
+  let head = 0, filled = 0, lastCap = 0;
+  const sm = document.createElement('canvas'); sm.width = 16; sm.height = 9;
+  const smx = sm.getContext('2d', { willReadFrequently: true });
+  let prevSm = null;
+  let energy = 0, depth = 0.25;
+  const glowC = document.createElement('canvas'); const glowX = glowC.getContext('2d');
+  const pointer = { x: 0.5, y: 0.5, has: false, last: 0 };
+  let tStart = 0;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    glowC.width = Math.max(8, Math.round(W / 10)); glowC.height = Math.max(8, Math.round(H / 10));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---- audio-free; pointer for ripple centre ----
+  function setPointer(e){
+    pointer.x = e.clientX / W; pointer.y = e.clientY / H; pointer.has = true; pointer.last = performance.now();
+  }
+  canvas.addEventListener('pointermove', setPointer);
+  canvas.addEventListener('pointerdown', setPointer);
+
+  modeBtns.forEach(b => b.addEventListener('click', () => setMode(parseInt(b.dataset.mode, 10) || 0)));
+  function setMode(m){
+    mode = m;
+    modeBtns.forEach(b => b.classList.toggle('active', parseInt(b.dataset.mode, 10) === m));
+    modeName.textContent = MODE_NAMES[m] || '';
+  }
+
+  // ---- camera ----
+  async function startStream(){
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 540 } }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    await new Promise(res => {
+      if (video.videoWidth > 0) return res();
+      video.addEventListener('loadedmetadata', () => res(), { once: true });
+    });
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    CW = 192; CH = Math.max(8, Math.round(192 * vh / vw));
+    ring.length = 0;
+    for (let i = 0; i < N; i++){
+      const c = document.createElement('canvas'); c.width = CW; c.height = CH; ring.push(c);
+    }
+    head = 0; filled = 0; prevSm = null;
+  }
+  flipBtn.addEventListener('click', async () => {
+    facing = facing === 'user' ? 'environment' : 'user';
+    try { await startStream(); } catch(e){ facing = facing === 'user' ? 'environment' : 'user'; try { await startStream(); } catch(_){} }
+  });
+
+  function capture(now){
+    if (!ring.length || video.readyState < 2) return;
+    if (now - lastCap < 32) return;
+    lastCap = now;
+    head = (head + 1) % N;
+    const c = ring[head];
+    const g = c.getContext('2d');
+    g.drawImage(video, 0, 0, CW, CH);
+    if (filled < N) filled++;
+    // motion energy from a tiny sample
+    smx.drawImage(video, 0, 0, 16, 9);
+    let data = null;
+    try { data = smx.getImageData(0, 0, 16, 9).data; } catch(e){ data = null; }
+    if (data){
+      if (prevSm){
+        let s = 0;
+        for (let i = 0; i < data.length; i += 4){
+          s += Math.abs(data[i] - prevSm[i]) + Math.abs(data[i+1] - prevSm[i+1]) + Math.abs(data[i+2] - prevSm[i+2]);
+        }
+        const v = Math.min(1, s / (144 * 3 * 22));
+        energy += (v - energy) * (v > energy ? 0.5 : 0.06);
+      }
+      prevSm = new Uint8ClampedArray(data);
+    }
+  }
+
+  function frameAt(delay){
+    const avail = Math.max(1, filled);
+    const d = Math.max(0, Math.min(avail - 1, delay | 0));
+    return ring[(head - d + N * 4) % N];
+  }
+
+  // cover-fit draw of a history frame, mirrored for selfie camera
+  function drawFrame(img){
+    const sc = Math.max(W / CW, H / CH), dw = CW * sc, dh = CH * sc;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    if (facing === 'user') ctx.scale(-1, 1);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+  }
+
+  function hueFor(k, t){ return (k * 300 + t * 40) % 360; }
+
+  function tint(k, t, alpha, rectFn){
+    ctx.globalCompositeOperation = 'color';
+    ctx.fillStyle = 'hsla(' + hueFor(k, t).toFixed(0) + ',95%,58%,' + alpha.toFixed(3) + ')';
+    rectFn();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function renderStrips(t, angle, S, waveK, waveW){
+    const D = Math.hypot(W, H), th = D / S;
+    for (let j = 0; j < S; j++){
+      const y = -D / 2 + j * th;
+      const k = 0.5 + 0.5 * Math.sin(j * waveK + t * waveW);
+      const k2 = 0.5 + 0.5 * Math.sin(j * waveK * 0.37 - t * waveW * 0.6);
+      const kk = (k * 0.7 + k2 * 0.3) * depth;
+      const img = frameAt(kk * (N - 1));
+      ctx.save();
+      ctx.translate(W / 2, H / 2); ctx.rotate(angle);
+      ctx.beginPath(); ctx.rect(-D / 2, y, D, th + 1); ctx.clip();
+      ctx.rotate(-angle);
+      drawFrame2(img);
+      ctx.rotate(angle);
+      tint(kk / Math.max(depth, 0.01) * 0.6 + j / S * 0.4, t, 0.10 + 0.5 * kk, () => ctx.fillRect(-D / 2, y, D, th + 1));
+      ctx.restore();
+    }
+  }
+  // like drawFrame but already centred at origin
+  function drawFrame2(img){
+    const sc = Math.max(W / CW, H / CH), dw = CW * sc, dh = CH * sc;
+    ctx.save();
+    if (facing === 'user') ctx.scale(-1, 1);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+  }
+
+  function renderRipple(t){
+    let cx, cy;
+    if (pointer.has && performance.now() - pointer.last < 4000){ cx = pointer.x * W; cy = pointer.y * H; }
+    else { cx = W * (0.5 + 0.22 * Math.sin(t * 0.37)); cy = H * (0.5 + 0.18 * Math.sin(t * 0.53 + 1)); }
+    const R = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) * 1.02;
+    const rings = 34;
+    for (let i = rings; i >= 1; i--){
+      const f = i / rings, r = f * R;
+      const wave = 0.5 + 0.5 * Math.sin(i * 0.55 - t * 2.4);
+      const kk = Math.min(1, (0.25 + 0.75 * wave) * f * 1.4) * depth;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      ctx.translate(W / 2, H / 2);
+      drawFrame2(frameAt(kk * (N - 1)));
+      ctx.translate(-W / 2, -H / 2);
+      tint(f * 0.8 + wave * 0.2, t, 0.08 + 0.5 * kk, () => ctx.fillRect(cx - r, cy - r, r * 2, r * 2));
+      ctx.restore();
+    }
+    // crest lines (additive)
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 1; i <= rings; i += 1){
+      const f = i / rings, wave = 0.5 + 0.5 * Math.sin(i * 0.55 - t * 2.4);
+      if (wave < 0.8) continue;
+      ctx.strokeStyle = 'hsla(' + hueFor(f, t).toFixed(0) + ',100%,65%,' + (0.10 + 0.3 * energy).toFixed(3) + ')';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, f * R, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function render(now){
+    const t = (now - tStart) / 1000;
+    // depth follows motion: still => gentle, moving => deep
+    const targetDepth = 0.18 + 0.82 * Math.min(1, energy * 2.2);
+    depth += (targetDepth - depth) * 0.08;
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#05030a'; ctx.fillRect(0, 0, W, H);
+
+    if (filled > 0){
+      if (mode === 0) renderStrips(t, 0, 64, 0.34, 1.6);
+      else if (mode === 1) renderRipple(t);
+      else renderStrips(t, t * 0.12 + 0.6, 72, 0.28, 1.2);
+    }
+
+    // additive glow layer: downscale then scale back with 'lighter'
+    glowX.globalCompositeOperation = 'source-over';
+    glowX.clearRect(0, 0, glowC.width, glowC.height);
+    glowX.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, glowC.width, glowC.height);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.28 + 0.4 * energy;
+    ctx.drawImage(glowC, 0, 0, glowC.width, glowC.height, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    // vignette
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62);
+    vg.addColorStop(0, 'rgba(5,3,10,0)'); vg.addColorStop(1, 'rgba(5,3,10,0.78)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    energyBar.style.width = Math.round(Math.min(1, energy * 2.2) * 100) + '%';
+  }
+
+  function frame(now){
+    if (!running) return;
+    capture(now);
+    render(now);
+    requestAnimationFrame(frame);
+  }
+
+  // ---- snapshot ----
+  snapBtn.addEventListener('click', () => {
+    flash.style.transition = 'none'; flash.style.opacity = '0.8';
+    requestAnimationFrame(() => { flash.style.transition = 'opacity .5s ease'; flash.style.opacity = '0'; });
+    try {
+      canvas.toBlob(b => {
+        if (!b) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(b); a.download = 'nagori-' + Date.now() + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, 'image/png');
+    } catch(e){}
+  });
+
+  // ---- boot ----
+  async function boot(){
+    startBtn.disabled = true; startBtn.textContent = '起動中…';
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+        throw new Error('このブラウザはカメラに対応していません。');
+      }
+      await startStream();
+      running = true; tStart = performance.now();
+      overlay.classList.add('hidden');
+      hud.classList.add('show'); topbar.classList.add('show'); brand.classList.add('show');
+      requestAnimationFrame(frame);
+    } catch(err){
+      startBtn.disabled = false; startBtn.textContent = 'はじめる';
+      errorMsg.style.display = 'block';
+      errorMsg.textContent = 'カメラを起動できませんでした：' + (err && err.message ? err.message : err) +
+        '\nHTTPS または localhost で開き、カメラの使用を許可してください。';
+    }
+  }
+  startBtn.addEventListener('click', boot);
+})();
+</script>
+</body>
+</html>
